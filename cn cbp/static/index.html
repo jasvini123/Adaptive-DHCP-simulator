@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Adaptive IPAM & DHCP Pool Optimization Engine</title>
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eff6ff',
+                            400: '#60a5fa',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                        },
+                        dark: {
+                            base: '#080C14',
+                            surface: '#0E1424',
+                            card: '#141E34',
+                            border: 'rgba(255, 255, 255, 0.08)',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            background-color: #080C14;
+            color: #F1F5F9;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(100, 116, 139, 0.5);
+            border-radius: 999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(148, 163, 184, 0.7);
+        }
+        .glass-panel {
+            background: rgba(14, 20, 36, 0.75);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .pulse-dot {
+            animation: pulseGlow 2s infinite;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.9); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-brand-500 selection:text-white">
+
+    <!-- TOP SYSTEM DISCLAIMER BANNER -->
+    <aside id="disclaimerBanner" aria-label="System Notice" class="w-full bg-gradient-to-r from-amber-950/80 via-slate-900 to-amber-950/80 border-b border-amber-500/20 px-4 py-2 flex items-center justify-between text-xs text-amber-200">
+        <div class="flex items-center gap-2 mx-auto">
+            <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-500/20 text-amber-400 font-bold">!</span>
+            <span class="font-semibold tracking-wide uppercase text-amber-400">Notice:</span>
+            <span>Simulated DHCP Environment (Controlled Evaluation) — Logical simulation clock governs all lease lifetimes and protocol state transitions.</span>
+        </div>
+        <button onclick="document.getElementById('disclaimerBanner').remove()" class="text-amber-400/60 hover:text-amber-200 text-sm font-bold ml-2">&times;</button>
+    </aside>
+
+    <!-- HEADER & SIMULATION CONTROLS -->
+    <header class="sticky top-0 z-40 glass-panel border-b border-white/10 px-6 py-3.5">
+        <div class="max-w-[1720px] mx-auto flex flex-wrap items-center justify-between gap-4">
+            
+            <!-- Brand & Subtitle -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 via-indigo-600 to-purple-600 flex items-center justify-center shadow-lg shadow-blue-500/25 ring-1 ring-white/20">
+                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight bg-gradient-to-r from-white via-slate-200 to-blue-300 bg-clip-text text-transparent">
+                        Adaptive IPAM & DHCP Pool Optimization
+                    </h1>
+                    <p class="text-xs text-slate-400 flex items-center gap-2 font-mono">
+                        <span>RFC 2131 Dynamic Engine</span>
+                        <span class="text-slate-600">•</span>
+                        <span class="text-blue-400 font-medium">Multi-Factor Bounded Allocation</span>
+                    </p>
+                </div>
+            </div>
+
+            <!-- Header Controls: Virtual Clock, Advance Buttons, Mode Toggle, Reset -->
+            <div class="flex items-center flex-wrap gap-3">
+                
+                <!-- Virtual Simulation Clock Widget -->
+                <div class="flex items-center gap-2.5 bg-slate-900/90 border border-slate-700/80 rounded-xl px-3.5 py-1.5 shadow-inner">
+                    <div class="w-2.5 h-2.5 rounded-full bg-emerald-400 pulse-dot shadow-sm shadow-emerald-400"></div>
+                    <div class="flex flex-col">
+                        <span class="text-[10px] uppercase tracking-wider font-semibold text-slate-400 leading-none">Simulation Clock</span>
+                        <span id="simClockDisplay" class="font-mono text-sm font-bold text-white tracking-tight mt-0.5">t = 0.0m (0h 0m)</span>
+                    </div>
+                </div>
+
+                <!-- Quick Advance Clock Buttons -->
+                <div class="flex items-center bg-slate-900/60 border border-white/10 rounded-xl p-1 gap-1">
+                    <button onclick="advanceSimClock(5)" title="Advance 5 simulation minutes" class="px-2.5 py-1 text-xs font-mono font-medium rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition">+5m</button>
+                    <button onclick="advanceSimClock(15)" title="Advance 15 simulation minutes" class="px-2.5 py-1 text-xs font-mono font-medium rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition">+15m</button>
+                    <button onclick="advanceSimClock(60)" title="Advance 60 simulation minutes" class="px-2.5 py-1 text-xs font-mono font-medium rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition">+60m</button>
+                    <button onclick="advanceSimClock(120)" title="Advance 120 simulation minutes" class="px-2.5 py-1 text-xs font-mono font-medium rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition">+120m</button>
+                </div>
+
+                <!-- Mode Toggle (Fixed vs Adaptive) -->
+                <div class="flex items-center bg-slate-900/80 border border-white/10 rounded-xl p-1">
+                    <button id="modeFixedBtn" onclick="setSystemMode('FIXED')" class="px-3 py-1 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition">
+                        Fixed Lease
+                    </button>
+                    <button id="modeAdaptiveBtn" onclick="setSystemMode('ADAPTIVE')" class="px-3 py-1 text-xs font-semibold rounded-lg bg-blue-600 text-white shadow-md shadow-blue-500/20 transition">
+                        Adaptive Mode
+                    </button>
+                </div>
+
+                <!-- Reset Environment -->
+                <button onclick="confirmResetSimulation()" title="Reset whole environment to clean default state" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 text-xs font-semibold transition">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                    <span>Reset</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN DASHBOARD CONTENT -->
+    <main class="flex-1 max-w-[1720px] w-full mx-auto px-6 py-6 flex flex-col gap-6">
+
+        <!-- 1. TOP METRICS CARDS -->
+        <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+            
+            <!-- Utilization Metric -->
+            <div class="glass-panel rounded-2xl p-4 flex flex-col justify-between border-l-4 border-l-blue-500 shadow-lg">
+                <div class="flex items-center justify-between text-slate-400 text-xs font-medium">
+                    <span>Pool Utilization</span>
+                    <span id="utilizationBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400">OPTIMAL</span>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                    <span id="kpiUtilization" class="text-3xl font-bold font-mono text-white">0.0%</span>
+                    <span id="kpiAllocatedSub" class="text-xs text-slate-400 font-mono">(0 / 41)</span>
+                </div>
+                <!-- Progress bar -->
+                <div class="w-full bg-slate-800 rounded-full h-2 mt-3 overflow-hidden">
+                    <div id="kpiUtilBar" class="h-full bg-blue-500 rounded-full transition-all duration-500" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <!-- Usable IPs -->
+            <div class="glass-panel rounded-2xl p-4 flex flex-col justify-between border-l-4 border-l-slate-400 shadow-lg">
+                <div class="flex items-center justify-between text-slate-400 text-xs font-medium">
+                    <span>Usable Address Pool</span>
+                    <span class="text-slate-500 text-xs font-mono" id="kpiSubnetText">/24</span>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                    <span id="kpiUsableIps" class="text-3xl font-bold font-mono text-white">41</span>
+                    <span class="text-xs text-slate-400">Total usable</span>
+                </div>
+                <div class="text-[11px] text-slate-500 mt-2 font-mono">Excludes quarantined IPs</div>
+            </div>
+
+            <!-- Leased Count -->
+            <div class="glass-panel rounded-2xl p-4 flex flex-col justify-between border-l-4 border-l-cyan-400 shadow-lg">
+                <div class="flex items-center justify-between text-slate-400 text-xs font-medium">
+                    <span>Active Leases</span>
+                    <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                    <span id="kpiLeasedCount" class="text-3xl font-bold font-mono text-cyan-400">0</span>
+                    <span class="text-xs text-slate-400">Allocated</span>
+                </div>
+                <div class="text-[11px] text-slate-500 mt-2 font-mono" id="kpiActiveLeasesSub">0 client sessions</div>
+            </div>
+
+            <!-- Free Count -->
+            <div class="glass-panel rounded-2xl p-4 flex flex-col justify-between border-l-4 border-l-emerald-500 shadow-lg">
+                <div class="flex items-center justify-between text-slate-400 text-xs font-medium">
+                    <span>Free Available</span>
+                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                    <span id="kpiFreeCount" class="text-3xl font-bold font-mono text-emerald-400">41</span>
+                    <span class="text-xs text-slate-400">Ready</span>
+                </div>
+                <div class="text-[11px] text-slate-500 mt-2 font-mono" id="kpiFreePctSub">100% available</div>
+            </div>
+
+            <!-- Quarantined Count -->
+            <div class="glass-panel rounded-2xl p-4 flex flex-col justify-between border-l-4 border-l-rose-500 shadow-lg col-span-2 sm:col-span-1">
+                <div class="flex items-center justify-between text-slate-400 text-xs font-medium">
+                    <span>Quarantined (Conflicts)</span>
+                    <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                    <span id="kpiQuarantinedCount" class="text-3xl font-bold font-mono text-rose-400">0</span>
+                    <span class="text-xs text-slate-400">Isolated</span>
+                </div>
+                <div class="text-[11px] text-rose-400/80 mt-2 font-mono" id="kpiQuarantinedSub">0 collisions detected</div>
+            </div>
+        </section>
+
+        <!-- 2. TWO-COLUMN WORKSPACE: LEFT (Grid & Actions) / RIGHT (Adaptive Inspector & Tables) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+            <!-- LEFT WORKSPACE COLUMN (7 cols) -->
+            <div class="lg:col-span-7 flex flex-col gap-6">
+
+                <!-- INTERACTIVE IP POOL VISUALIZER -->
+                <section class="glass-panel rounded-2xl p-5 shadow-xl flex flex-col">
+                    <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/5">
+                        <div class="flex items-center gap-2">
+                            <h2 class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                                <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
+                                <span>Interactive IP Pool Visualizer</span>
+                            </h2>
+                            <span id="poolRangeBadge" class="text-xs font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300">192.168.1.10 - 192.168.1.50</span>
+                        </div>
+
+                        <!-- Legend -->
+                        <div class="flex items-center gap-3 text-xs font-mono">
+                            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span><span class="text-slate-300">Free</span></span>
+                            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-blue-500"></span><span class="text-slate-300">Leased</span></span>
+                            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-purple-500"></span><span class="text-slate-300">Reserved</span></span>
+                            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500"></span><span class="text-slate-300">Quarantined</span></span>
+                        </div>
+                    </div>
+
+                    <!-- Search filter for grid -->
+                    <div class="flex items-center gap-2 mt-3 mb-2">
+                        <input type="text" id="ipGridFilterInput" placeholder="Filter by IP, device, or status..." class="w-full bg-slate-900/60 border border-slate-700/60 rounded-xl px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition font-mono">
+                    </div>
+
+                    <!-- The Grid container -->
+                    <div id="ipGridContainer" class="grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 gap-2 mt-2 max-h-[380px] overflow-y-auto p-1.5">
+                        <!-- Dynamically injected IP tiles -->
+                    </div>
+
+                    <!-- Hover/Selection Detail Card -->
+                    <div id="ipGridDetailBox" class="mt-4 p-3 rounded-xl bg-slate-900/70 border border-slate-800 text-xs flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-3 font-mono">
+                            <span class="text-slate-400">Selected IP:</span>
+                            <span id="detailBoxIp" class="font-bold text-white">None (Hover or click any cell)</span>
+                            <span id="detailBoxStatus" class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-400">-</span>
+                        </div>
+                        <div id="detailBoxActions" class="flex items-center gap-2">
+                            <!-- Populated on click -->
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ACTION & TESTING PANEL (Tabs) -->
+                <section class="glass-panel rounded-2xl p-5 shadow-xl flex flex-col">
+                    <div class="flex items-center justify-between border-b border-white/5 pb-3">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-blue-500"></span>
+                            <h2 class="text-sm font-bold text-white uppercase tracking-wider">Action & Testing Panel</h2>
+                        </div>
+                        <!-- Sub tabs -->
+                        <div class="flex items-center gap-1 bg-slate-900/80 p-1 rounded-xl border border-white/5">
+                            <button onclick="switchActionTab('tabDhcp')" id="tabDhcpBtn" class="px-3 py-1 text-xs font-semibold rounded-lg bg-blue-600 text-white transition">DHCP Protocol</button>
+                            <button onclick="switchActionTab('tabReserve')" id="tabReserveBtn" class="px-3 py-1 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition">Reserve & Conflict</button>
+                            <button onclick="switchActionTab('tabScenarios')" id="tabScenariosBtn" class="px-3 py-1 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition">Scenarios</button>
+                        </div>
+                    </div>
+
+                    <!-- Tab 1: DHCP Actions (DORA, Renew, Release, Silent Leave) -->
+                    <div id="tabDhcp" class="pt-4 flex flex-col gap-4">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="actionDeviceId" class="block text-xs font-semibold text-slate-300 mb-1">Device Identifier (MAC/Host)</label>
+                                <div class="flex gap-2">
+                                    <input type="text" id="actionDeviceId" value="device-01" class="flex-1 bg-slate-900 border border-slate-700/80 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-blue-500">
+                                    <button onclick="generateRandomDeviceId()" title="Generate random device MAC" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs text-slate-300">🎲</button>
+                                </div>
+                            </div>
+                            <div>
+                                <label for="actionDeviceClass" class="block text-xs font-semibold text-slate-300 mb-1">Device Class</label>
+                                <select id="actionDeviceClass" class="w-full bg-slate-900 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 font-mono">
+                                    <option value="Guest">Guest (Transitory, 0.5x multiplier)</option>
+                                    <option value="Employee" selected>Employee (Standard, 1.0x multiplier)</option>
+                                    <option value="Server">Server (Infrastructure, 2.0x multiplier)</option>
+                                    <option value="Printer/IoT">Printer/IoT (Peripheral, 2.0x multiplier)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Buttons for DHCP -->
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+                            <button onclick="triggerDORA()" class="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs shadow-md shadow-blue-500/20 transition">
+                                <span>⚡ Execute DORA</span>
+                            </button>
+                            <button onclick="triggerRenew()" class="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs transition">
+                                <span>🔄 Renew (T1)</span>
+                            </button>
+                            <button onclick="triggerRelease()" class="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs transition">
+                                <span>📤 Explicit Release</span>
+                            </button>
+                            <button onclick="triggerSilentLeave()" class="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 font-semibold text-xs transition" title="Simulate silent departure without sending DHCPRELEASE">
+                                <span>👻 Silent Leave</span>
+                            </button>
+                        </div>
+                        <p class="text-[11px] text-slate-500 leading-relaxed font-mono">
+                            * Note: Silent Leave models client abandonment. The IP remains held until simulation clock reaches natural expiration.
+                        </p>
+                    </div>
+
+                    <!-- Tab 2: Reservation & Conflict Isolation -->
+                    <div id="tabReserve" class="hidden pt-4 flex flex-col gap-4">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <!-- Static Reservation Form -->
+                            <div class="bg-slate-900/60 p-3.5 rounded-xl border border-white/5 flex flex-col gap-2.5">
+                                <span class="text-xs font-bold text-purple-400 uppercase tracking-wider">Static Reservation</span>
+                                <div>
+                                    <label class="block text-[11px] text-slate-400 mb-1">Device ID</label>
+                                    <input type="text" id="reserveDeviceId" placeholder="e.g. printer-corp-01" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] text-slate-400 mb-1">Target IP Address</label>
+                                    <input type="text" id="reserveTargetIp" placeholder="e.g. 192.168.1.15" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono">
+                                </div>
+                                <button onclick="triggerReserve()" class="mt-1 w-full py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-xs font-bold transition">Assign Static Reservation</button>
+                            </div>
+
+                            <!-- Conflict Simulation Form -->
+                            <div class="bg-slate-900/60 p-3.5 rounded-xl border border-white/5 flex flex-col gap-2.5">
+                                <span class="text-xs font-bold text-rose-400 uppercase tracking-wider">Simulate IP Conflict (Quarantine)</span>
+                                <div>
+                                    <label class="block text-[11px] text-slate-400 mb-1">Target Conflicted IP</label>
+                                    <input type="text" id="quarantineTargetIp" placeholder="e.g. 192.168.1.20" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] text-slate-400 mb-1">Conflict Anomaly Reason</label>
+                                    <input type="text" id="quarantineReason" value="Gratuitous ARP collision detected with rogue MAC AA:BB:CC:DD:EE:FF" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono">
+                                </div>
+                                <div class="flex gap-2 mt-1">
+                                    <button onclick="triggerQuarantine()" class="flex-1 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs font-bold transition">Quarantine IP</button>
+                                    <button onclick="triggerUnquarantine()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold transition" title="Restore IP from quarantine">Clear</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tab 3: Automated Scenarios -->
+                    <div id="tabScenarios" class="hidden pt-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                        <div class="bg-slate-900/70 border border-white/5 rounded-xl p-3.5 flex flex-col justify-between hover:border-blue-500/40 transition">
+                            <div>
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="text-xs font-bold text-blue-400">Guest Burst</span>
+                                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 font-mono">25 Guests</span>
+                                </div>
+                                <p class="text-[11px] text-slate-400 leading-relaxed">Sudden influx of guest devices into pool. Proves adaptive down-scaling to short leases.</p>
+                            </div>
+                            <button onclick="runScenario('guest_burst')" class="mt-3 w-full py-1.5 bg-blue-600/80 hover:bg-blue-600 text-white rounded-lg text-xs font-bold transition">Run Guest Burst</button>
+                        </div>
+
+                        <div class="bg-slate-900/70 border border-white/5 rounded-xl p-3.5 flex flex-col justify-between hover:border-amber-500/40 transition">
+                            <div>
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="text-xs font-bold text-amber-400">Silent Departures</span>
+                                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono">15 Devices</span>
+                                </div>
+                                <p class="text-[11px] text-slate-400 leading-relaxed">15 devices disconnect without DHCPRELEASE. Demonstrates IP hold until expiry and automated reclamation.</p>
+                            </div>
+                            <button onclick="runScenario('silent_departures')" class="mt-3 w-full py-1.5 bg-amber-600/80 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition">Run Silent Departures</button>
+                        </div>
+
+                        <div class="bg-slate-900/70 border border-white/5 rounded-xl p-3.5 flex flex-col justify-between hover:border-rose-500/40 transition">
+                            <div>
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="text-xs font-bold text-rose-400">Pool Exhaustion</span>
+                                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-mono">100% Saturation</span>
+                                </div>
+                                <p class="text-[11px] text-slate-400 leading-relaxed">Tests cap overflow, graceful DHCPNAK rejection, and active lease non-revocation guardrails.</p>
+                            </div>
+                            <button onclick="runScenario('pool_exhaustion')" class="mt-3 w-full py-1.5 bg-rose-600/80 hover:bg-rose-600 text-white rounded-lg text-xs font-bold transition">Run Pool Exhaustion</button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- RIGHT WORKSPACE COLUMN (5 cols): Adaptive Inspector & Event Log -->
+            <div class="lg:col-span-5 flex flex-col gap-6">
+
+                <!-- ADAPTIVE ENGINE INSPECTOR (Live Math Breakdown) -->
+                <section class="glass-panel rounded-2xl p-5 shadow-xl flex flex-col">
+                    <div class="flex items-center justify-between pb-3 border-b border-white/5">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+                            <h2 class="text-sm font-bold text-white uppercase tracking-wider">Adaptive Engine Inspector</h2>
+                        </div>
+                        <span id="inspectorModeBadge" class="text-xs font-mono px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 font-semibold">ADAPTIVE MODE</span>
+                    </div>
+
+                    <!-- Live Math Formula Card -->
+                    <div class="mt-4 bg-slate-900/90 rounded-xl p-3.5 border border-slate-800">
+                        <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Live Bounded Formula:</div>
+                        
+                        <div class="font-mono text-xs text-slate-300 flex flex-wrap items-center gap-1.5 leading-relaxed bg-slate-950 p-2.5 rounded-lg border border-white/5">
+                            <span class="text-blue-400" id="mathBaseLease">120m</span>
+                            <span class="text-slate-500">&times;</span>
+                            <span class="text-cyan-400 font-bold" id="mathUtilFactor">F_util (1.5)</span>
+                            <span class="text-slate-500">&times;</span>
+                            <span class="text-purple-400 font-bold" id="mathClassFactor">F_class (1.0)</span>
+                            <span class="text-slate-500">&times;</span>
+                            <span class="text-emerald-400 font-bold" id="mathStabFactor">F_stab (1.0)</span>
+                            <span class="text-slate-500">=</span>
+                            <span class="text-amber-300 font-bold" id="mathRawLease">180.0m</span>
+                        </div>
+
+                        <!-- Clamping arrow to final lease -->
+                        <div class="mt-2.5 flex items-center justify-between text-xs">
+                            <span class="text-slate-400 font-mono text-[11px]">Final Duration Bound:</span>
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-[10px] text-slate-500 font-mono">[15m, 480m]</span>
+                                <span class="text-slate-400">&rarr;</span>
+                                <span id="mathFinalLease" class="font-mono text-sm font-bold text-emerald-400 px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20">180.0 mins</span>
+                            </div>
+                        </div>
+
+                        <div class="mt-2 text-[10px] text-slate-400 font-mono" id="mathClampingReason">
+                            Bounded naturally within [15.0, 480.0] mins
+                        </div>
+                    </div>
+
+                    <!-- Policy Guardrail Notice -->
+                    <div class="mt-3.5 p-2.5 rounded-xl bg-blue-950/40 border border-blue-500/20 flex items-start gap-2 text-xs text-blue-200">
+                        <span class="text-blue-400 font-bold mt-0.5">&bull;</span>
+                        <p class="text-[11px] leading-relaxed">
+                            <strong class="text-blue-300">Policy Guardrail:</strong> Adaptive leasing applies strictly to new allocations and renewals. It <span class="underline">never</span> retroactively alters or truncates active valid leases.
+                        </p>
+                    </div>
+                </section>
+
+                <!-- TERMINAL EVENT LOG (Chronological Stream) -->
+                <section class="glass-panel rounded-2xl p-5 shadow-xl flex-1 flex flex-col min-h-[360px]">
+                    <div class="flex items-center justify-between pb-3 border-b border-white/5">
+                        <div class="flex items-center gap-2">
+                            <div class="flex gap-1.5">
+                                <span class="w-2.5 h-2.5 rounded-full bg-rose-500/80"></span>
+                                <span class="w-2.5 h-2.5 rounded-full bg-amber-500/80"></span>
+                                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500/80"></span>
+                            </div>
+                            <h2 class="text-sm font-bold text-white uppercase tracking-wider ml-1">Terminal Event Log</h2>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <label class="flex items-center gap-1 text-[11px] text-slate-400 font-mono cursor-pointer">
+                                <input type="checkbox" id="autoScrollCheck" checked class="rounded bg-slate-900 border-slate-700 text-blue-500">
+                                <span>Auto-scroll</span>
+                            </label>
+                            <button onclick="clearEventLogView()" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 font-mono transition">Clear</button>
+                        </div>
+                    </div>
+
+                    <!-- The Log console -->
+                    <div id="terminalEventLog" class="mt-3 flex-1 bg-slate-950 rounded-xl p-3 font-mono text-xs overflow-y-auto max-h-[300px] flex flex-col gap-1.5 border border-white/5">
+                        <!-- Stream lines injected here -->
+                    </div>
+                </section>
+            </div>
+        </div>
+
+        <!-- 3. LIVE LEASES & DEVICE HISTORY TABLES -->
+        <section class="glass-panel rounded-2xl p-5 shadow-xl">
+            <div class="flex items-center justify-between border-b border-white/5 pb-3">
+                <div class="flex items-center gap-3">
+                    <button onclick="switchTableTab('leasesTab')" id="btnTabLeases" class="text-sm font-bold pb-1 text-white border-b-2 border-blue-500 transition">
+                        Active & Expired Leases Table (<span id="tableLeasesCount">0</span>)
+                    </button>
+                    <button onclick="switchTableTab('devicesTab')" id="btnTabDevices" class="text-sm font-bold pb-1 text-slate-400 hover:text-white border-b-2 border-transparent transition">
+                        Device Profile & Stability Registry (<span id="tableDevicesCount">0</span>)
+                    </button>
+                </div>
+                <div class="flex items-center gap-2">
+                    <select id="leaseStatusFilter" onchange="renderLeasesTable()" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-300 font-mono">
+                        <option value="all">All Leases</option>
+                        <option value="active" selected>Active Only</option>
+                        <option value="expired">Expired Only</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Tab 1: Leases Table -->
+            <div id="leasesTableContainer" class="pt-3 overflow-x-auto">
+                <table class="w-full text-left text-xs font-mono">
+                    <thead>
+                        <tr class="text-slate-400 border-b border-white/5 uppercase text-[10px] tracking-wider">
+                            <th class="py-2.5 px-3">IP Address</th>
+                            <th class="py-2.5 px-3">Device ID</th>
+                            <th class="py-2.5 px-3">Start (t)</th>
+                            <th class="py-2.5 px-3">Expiry (t)</th>
+                            <th class="py-2.5 px-3">T1 Renew (50%)</th>
+                            <th class="py-2.5 px-3">T2 Rebind (87.5%)</th>
+                            <th class="py-2.5 px-3">Remaining</th>
+                            <th class="py-2.5 px-3">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="leasesTableBody" class="divide-y divide-white/5">
+                        <!-- Leases injected here -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Tab 2: Devices Table -->
+            <div id="devicesTableContainer" class="hidden pt-3 overflow-x-auto">
+                <table class="w-full text-left text-xs font-mono">
+                    <thead>
+                        <tr class="text-slate-400 border-b border-white/5 uppercase text-[10px] tracking-wider">
+                            <th class="py-2.5 px-3">Device Identifier</th>
+                            <th class="py-2.5 px-3">Class</th>
+                            <th class="py-2.5 px-3">Completed Sessions</th>
+                            <th class="py-2.5 px-3">Total Dwell Time</th>
+                            <th class="py-2.5 px-3">Average Dwell Time</th>
+                            <th class="py-2.5 px-3">Stability Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="devicesTableBody" class="divide-y divide-white/5">
+                        <!-- Devices injected here -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 4. COMPARATIVE BENCHMARK ANALYTICS (FIXED VS ADAPTIVE) -->
+        <section class="glass-panel rounded-2xl p-5 shadow-xl flex flex-col gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 pb-3">
+                <div>
+                    <h2 class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-gradient-to-r from-blue-500 to-purple-500"></span>
+                        <span>Comparative Benchmark Analytics (Fixed vs. Adaptive Lease Evaluation)</span>
+                    </h2>
+                    <p class="text-xs text-slate-400 font-mono mt-0.5">Executes identical enterprise synthetic workload from identical pool starting state</p>
+                </div>
+                <button onclick="runSideBySideEvaluation()" id="btnRunBenchmark" class="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white font-bold text-xs shadow-lg shadow-indigo-500/25 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                    <span>Run Side-by-Side Evaluation</span>
+                </button>
+            </div>
+
+            <!-- Scorecard Cards -->
+            <div id="benchmarkScorecard" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="bg-slate-900/80 rounded-xl p-4 border border-white/5 flex flex-col justify-between">
+                    <span class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Pool Exhaustions (Denied)</span>
+                    <div class="mt-2 flex items-baseline gap-2">
+                        <span id="scorecardDeniedAdaptive" class="text-2xl font-bold font-mono text-emerald-400">-</span>
+                        <span class="text-xs text-slate-400">vs Fixed: <span id="scorecardDeniedFixed" class="text-rose-400 font-mono">-</span></span>
+                    </div>
+                    <span id="scorecardDeniedBadge" class="text-[11px] font-mono text-emerald-400 mt-2 font-semibold">Click "Run Side-by-Side Evaluation"</span>
+                </div>
+
+                <div class="bg-slate-900/80 rounded-xl p-4 border border-white/5 flex flex-col justify-between">
+                    <span class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Addresses Reclaimed</span>
+                    <div class="mt-2 flex items-baseline gap-2">
+                        <span id="scorecardReclaimedAdaptive" class="text-2xl font-bold font-mono text-blue-400">-</span>
+                        <span class="text-xs text-slate-400">vs Fixed: <span id="scorecardReclaimedFixed" class="text-slate-400 font-mono">-</span></span>
+                    </div>
+                    <span id="scorecardReclaimBadge" class="text-[11px] font-mono text-blue-400 mt-2 font-semibold">Fast turnover tracking</span>
+                </div>
+
+                <div class="bg-slate-900/80 rounded-xl p-4 border border-white/5 flex flex-col justify-between">
+                    <span class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Successful Allocations</span>
+                    <div class="mt-2 flex items-baseline gap-2">
+                        <span id="scorecardSuccessAdaptive" class="text-2xl font-bold font-mono text-purple-400">-</span>
+                        <span class="text-xs text-slate-400">vs Fixed: <span id="scorecardSuccessFixed" class="text-slate-400 font-mono">-</span></span>
+                    </div>
+                    <span id="scorecardSuccessBadge" class="text-[11px] font-mono text-purple-400 mt-2 font-semibold">Throughput metrics</span>
+                </div>
+            </div>
+
+            <!-- Charts Container -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-2">
+                <!-- Chart 1: Utilization Over Time -->
+                <div class="bg-slate-900/60 p-4 rounded-xl border border-white/5 flex flex-col">
+                    <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3">Pool Utilization (%) Over Time</h3>
+                    <div class="h-64 relative">
+                        <canvas id="utilizationTimeChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Chart 2: Protocol Overhead & Reclaims -->
+                <div class="bg-slate-900/60 p-4 rounded-xl border border-white/5 flex flex-col">
+                    <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3">Protocol Performance & Reclaim Volume</h3>
+                    <div class="h-64 relative">
+                        <canvas id="overheadBarChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- FLOATING TOAST NOTIFICATION CONTAINER -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
+        <!-- Toast elements dynamically appended -->
+    </div>
+
+    <!-- EXTERNAL APPLICATION JAVASCRIPT -->
+    <script src="/static/app.js"></script>
+</body>
+</html>
